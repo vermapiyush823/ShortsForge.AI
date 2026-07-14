@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Assembling ShortForge's pipeline without the app</title>
+<style>
+  :root {
+    --paper: #eef0ef;
+    --paper-raised: #ffffff;
+    --ink: #161a1f;
+    --ink-soft: #525b64;
+    --ink-faint: #7b838a;
+    --line: #d7dbdb;
+    --accent: #b9632c;
+    --accent-ink: #ffffff;
+    --accent-soft: #f3ded0;
+    --chip-bg: #e3e6e5;
+    --good: #3c6e4f;
+    --bad: #a13f3f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #14171b;
+      --paper-raised: #1b1f24;
+      --ink: #e7e9ea;
+      --ink-soft: #9aa3ab;
+      --ink-faint: #6b7379;
+      --line: #2b3036;
+      --accent: #e2915a;
+      --accent-ink: #1a1206;
+      --accent-soft: #3a2a1c;
+      --chip-bg: #232830;
+      --good: #6fae87;
+      --bad: #d17c7c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #14171b;
+    --paper-raised: #1b1f24;
+    --ink: #e7e9ea;
+    --ink-soft: #9aa3ab;
+    --ink-faint: #6b7379;
+    --line: #2b3036;
+    --accent: #e2915a;
+    --accent-ink: #1a1206;
+    --accent-soft: #3a2a1c;
+    --chip-bg: #232830;
+    --good: #6fae87;
+    --bad: #d17c7c;
+  }
+  :root[data-theme="light"] {
+    --paper: #eef0ef;
+    --paper-raised: #ffffff;
+    --ink: #161a1f;
+    --ink-soft: #525b64;
+    --ink-faint: #7b838a;
+    --line: #d7dbdb;
+    --accent: #b9632c;
+    --accent-ink: #ffffff;
+    --accent-soft: #f3ded0;
+    --chip-bg: #e3e6e5;
+    --good: #3c6e4f;
+    --bad: #a13f3f;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    background: var(--paper);
+    color: var(--ink);
+    margin: 0;
+  }
+  body {
+    font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 {
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    font-weight: 600;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+  code, .mono {
+    font-family: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  a { color: var(--accent); }
+
+  .page {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 56px 24px 96px;
+  }
+
+  header.masthead {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 28px;
+    margin-bottom: 40px;
+  }
+  .eyebrow {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 14px;
+  }
+  h1.title {
+    font-size: clamp(28px, 4vw, 38px);
+    line-height: 1.15;
+    margin: 0 0 14px;
+  }
+  p.dek {
+    font-size: 17px;
+    color: var(--ink-soft);
+    max-width: 62ch;
+    margin: 0;
+  }
+
+  section { margin-bottom: 52px; }
+  h2.section-title {
+    font-size: 22px;
+    margin: 0 0 6px;
+  }
+  p.section-sub {
+    color: var(--ink-soft);
+    max-width: 65ch;
+    margin: 0 0 28px;
+    font-size: 15.5px;
+  }
+  .prose { max-width: 65ch; }
+  .prose p { margin: 0 0 16px; }
+
+  /* --- Pipeline diagram --- */
+  .pipeline-wrap {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 28px 20px;
+  }
+  ol.pipeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 10px 4px;
+  }
+  .node {
+    width: 172px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .node .kind {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  .node .name {
+    font-weight: 700;
+    font-size: 14.5px;
+    line-height: 1.25;
+  }
+  .node .detail {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    line-height: 1.4;
+  }
+  .node--human {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .node--human .kind { color: var(--accent); font-weight: 700; }
+  .connector {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    color: var(--ink-faint);
+    font-size: 16px;
+  }
+
+  /* --- Approval callout --- */
+  .callout {
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 0 8px 8px 0;
+    padding: 18px 22px;
+    margin-top: 22px;
+  }
+  .callout h3 {
+    font-size: 16px;
+    margin: 0 0 8px;
+    color: var(--ink);
+  }
+  .callout p { margin: 0 0 10px; font-size: 15px; color: var(--ink); }
+  .callout p:last-child { margin-bottom: 0; }
+
+  /* --- Table --- */
+  .table-rail { overflow-x: auto; }
+  table {
+    width: 100%;
+    min-width: 620px;
+    border-collapse: collapse;
+    font-size: 14.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  th {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-weight: 600;
+  }
+  td.num { font-variant-numeric: tabular-nums; }
+  .req-chip {
+    display: inline-block;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 11px;
+    background: var(--chip-bg);
+    color: var(--ink-soft);
+    padding: 2px 7px;
+    border-radius: 5px;
+  }
+
+  /* --- Decision block --- */
+  .decision-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  @media (max-width: 640px) {
+    .decision-grid { grid-template-columns: 1fr; }
+  }
+  .decision-card {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px 22px;
+  }
+  .decision-card h3 {
+    font-size: 15.5px;
+    margin: 0 0 12px;
+  }
+  .decision-card ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 14.5px;
+    color: var(--ink-soft);
+  }
+  .decision-card li { margin-bottom: 7px; }
+  .decision-card li::marker { color: var(--ink-faint); }
+
+  /* --- Step-by-step --- */
+  ol.steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    counter-reset: step;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  li.step {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    gap: 18px;
+    padding: 22px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  li.step:first-child { padding-top: 0; }
+  li.step:last-child { border-bottom: none; }
+  li.step::before {
+    content: counter(step);
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    font-size: 20px;
+    color: var(--accent);
+    line-height: 1.4;
+  }
+  .step h3 {
+    font-size: 17px;
+    margin: 0 0 8px;
+  }
+  .step p { margin: 0 0 10px; font-size: 15px; color: var(--ink-soft); }
+  .step p:last-child { margin-bottom: 0; }
+  .step ul {
+    margin: 0 0 10px;
+    padding-left: 20px;
+    font-size: 15px;
+    color: var(--ink-soft);
+  }
+  .step ul:last-child { margin-bottom: 0; }
+  .step li { margin-bottom: 6px; }
+  .step a { text-underline-offset: 2px; }
+
+  pre.cmd {
+    background: var(--chip-bg);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 13px 15px;
+    overflow-x: auto;
+    font-family: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink);
+    margin: 10px 0;
+  }
+
+  /* --- Resources table --- */
+  .resources td a { font-weight: 600; }
+  .resources td.what { color: var(--ink-soft); }
+
+  footer {
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+    margin-top: 60px;
+    font-size: 13px;
+    color: var(--ink-faint);
+  }
+
+  :is(a, button):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Build note — no-code pipeline</p>
+    <h1 class="title">The same pipeline, wired instead of coded</h1>
+    <p class="dek">
+      Every stage ShortForge's Next.js app runs in a route handler has a matching n8n node
+      that calls the same APIs. This walks through assembling it as a workflow — including
+      the one step almost no faceless-video SaaS product offers: a real human approval gate
+      before anything publishes.
+    </p>
+  </header>
+
+  <section>
+    <h2 class="section-title">The pipeline as nodes</h2>
+    <p class="section-sub">
+      One run per video. Each box is one n8n node (or a small group of them); the arrows are
+      the order data flows. The copper node is the one that makes this different from
+      Fliki, Revid, or Faceless.so — none of those publish through a checkpoint.
+    </p>
+
+    <div class="pipeline-wrap">
+      <div class="table-rail">
+        <ol class="pipeline">
+          <li class="node">
+            <span class="kind">Schedule Trigger</span>
+            <span class="name">Run start</span>
+            <span class="detail">Cron per channel, e.g. daily at 9am, or a manual button.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node">
+            <span class="kind">HTTP → OpenAI/Gemini</span>
+            <span class="name">Topic</span>
+            <span class="detail">Ranked ideas for the channel's niche, returned as JSON.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node">
+            <span class="kind">HTTP → LLM</span>
+            <span class="name">Script</span>
+            <span class="detail">Hook → body → CTA, 30–60s, chosen style.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node">
+            <span class="kind">HTTP → LLM</span>
+            <span class="name">Fact check</span>
+            <span class="detail">Extracts claims, flags low-confidence ones for the reviewer.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node">
+            <span class="kind">HTTP → ElevenLabs</span>
+            <span class="name">Voice</span>
+            <span class="detail">Narration audio; duration measured, not estimated.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node">
+            <span class="kind">Loop → Image API</span>
+            <span class="name">Visuals</span>
+            <span class="detail">One generated frame per scene, 9:16, split-in-batches loop.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node">
+            <span class="kind">HTTP → LLM</span>
+            <span class="name">Captions</span>
+            <span class="detail">Word-timed phrases, burned in at render.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node">
+            <span class="kind">Execute Command / Render API</span>
+            <span class="name">Render</span>
+            <span class="detail">FFmpeg (self-hosted n8n) or a hosted render API. Output: one MP4.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node node--human">
+            <span class="kind">Wait + Form/Slack</span>
+            <span class="name">Human approval</span>
+            <span class="detail">Workflow pauses. Nothing downstream runs until someone approves.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node">
+            <span class="kind">YouTube Data API</span>
+            <span class="name">Upload</span>
+            <span class="detail">Title, description, tags, thumbnail; scheduled or immediate.</span>
+          </li>
+          <li class="connector">→</li>
+
+          <li class="node">
+            <span class="kind">Schedule + HTTP</span>
+            <span class="name">Analytics</span>
+            <span class="detail">Daily pull of views/watch time into a sheet or database.</span>
+          </li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="callout">
+      <h3>Where the approval gate actually lives</h3>
+      <p>
+        n8n has two ways to do this. Simplest: a <strong>Form Trigger</strong> node generates
+        a private review page — video preview, script, fact-check flags — with Approve /
+        Reject buttons that resume two different branches of the workflow. More flexible:
+        a <strong>Wait</strong> node pauses the run and posts to Slack or email with a link;
+        clicking it hits a webhook that resumes execution. Either way, the render sits in a
+        pending state in n8n's execution log until a person acts on it — the same guarantee
+        as <span class="req-chip">FR-REV-3</span> in the original spec, just enforced by the
+        workflow engine instead of a Next.js route.
+      </p>
+      <p>
+        Reject routes back to the script node with the creator's notes attached instead of
+        continuing — same as the review screen's reject path.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">What each node costs you</h2>
+    <p class="section-sub">
+      Nothing here is new spend beyond what the pipeline already needs — this is the same
+      OpenAI / Gemini / ElevenLabs usage the app makes, just called from n8n nodes instead
+      of API routes.
+    </p>
+    <div class="table-rail">
+      <table>
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th>Runs on</th>
+            <th>Marginal cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Workflow engine itself</td>
+            <td>n8n, self-hosted (npm, one box) or n8n Cloud</td>
+            <td>Free self-hosted; Cloud starts near $20/mo</td>
+          </tr>
+          <tr>
+            <td>Topic, script, fact-check, captions</td>
+            <td>OpenAI or Gemini, per-token</td>
+            <td>Same rate the app already pays</td>
+          </tr>
+          <tr>
+            <td>Voice</td>
+            <td>ElevenLabs (or a free local TTS node)</td>
+            <td>Per-character, same plan as today</td>
+          </tr>
+          <tr>
+            <td>Visuals</td>
+            <td>DALL·E, or Pollinations for a zero-cost tier</td>
+            <td>Per-image, or free</td>
+          </tr>
+          <tr>
+            <td>Render</td>
+            <td>Self-hosted FFmpeg node, or a hosted render API</td>
+            <td>Free (self-hosted) to a small per-render fee</td>
+          </tr>
+          <tr>
+            <td>Approval + upload + analytics</td>
+            <td>n8n native nodes + YouTube Data API</td>
+            <td>Free (API quota only)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Step by step</h2>
+    <p class="section-sub">
+      Nine steps, in the order you'd actually do them: stand up n8n, get keys, authorize
+      YouTube, then build the workflow node by node.
+    </p>
+
+    <ol class="steps">
+      <li class="step">
+        <h3>Stand up n8n</h3>
+        <p>
+          Self-hosted is free and keeps every credential on your own machine — reasonable
+          for something that will hold your YouTube OAuth tokens. Needs Node.js 20.19–24.x,
+          which you already have:
+        </p>
+        <pre class="cmd">npm install n8n -g
+n8n start</pre>
+        <p>
+          Then open <code>localhost:5678</code>. n8n keeps running in that terminal tab —
+          leave it open, or run it under <code>pm2</code>/as a background service if you want
+          it to survive closing the terminal. Full options (Docker, npm, n8n Cloud if you'd
+          rather not host it) are in the
+          <a href="https://docs.n8n.io/deploy/host-n8n/install-options/install-with-npm" target="_blank" rel="noopener">official npm install docs</a>.
+        </p>
+      </li>
+
+      <li class="step">
+        <h3>Get an LLM key</h3>
+        <p>
+          Either works with the HTTP Request node below — pick the one without the free-tier
+          quota problem you already hit:
+        </p>
+        <ul>
+          <li><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI API keys</a> — needs a payment method on file, no daily request cap.</li>
+          <li><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio (Gemini)</a> — free tier is the 20/day one you ran into; enable billing on the same project to remove it.</li>
+        </ul>
+      </li>
+
+      <li class="step">
+        <h3>Get a voice key, and pick an image source</h3>
+        <ul>
+          <li><a href="https://elevenlabs.io/docs/eleven-api/quickstart" target="_blank" rel="noopener">ElevenLabs quickstart</a> — key lives in your dashboard, sent as an <code>xi-api-key</code> header.</li>
+          <li><a href="https://gen.pollinations.ai/docs" target="_blank" rel="noopener">Pollinations</a> — no key needed for basic use, good for $0 testing; expect the same rate limits you hit before under real load.</li>
+        </ul>
+        <p>In n8n: <strong>Credentials → New</strong>, then Header Auth (ElevenLabs) or plug the key straight into the URL/body for keyless APIs.</p>
+      </li>
+
+      <li class="step">
+        <h3>Authorize YouTube uploads</h3>
+        <p>This is the fiddliest step — three sub-parts, all in Google Cloud Console:</p>
+        <ul>
+          <li>Create a project, then <a href="https://developers.google.com/youtube/registering_an_application" target="_blank" rel="noopener">enable the YouTube Data API v3</a>.</li>
+          <li><a href="https://developers.google.com/workspace/guides/configure-oauth-consent" target="_blank" rel="noopener">Configure the OAuth consent screen</a> and add the <code>youtube.upload</code> scope.</li>
+          <li>Create an OAuth client ID (Web application), then paste n8n's redirect URI — shown when you add a YouTube credential in n8n — into <em>Authorized redirect URIs</em>.</li>
+        </ul>
+        <p>Back in n8n: <strong>Credentials → New → YouTube OAuth2 API</strong>, paste the Client ID/Secret, connect, and grant upload access. Details on the node side are in <a href="https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.youtube" target="_blank" rel="noopener">n8n's YouTube node docs</a>.</p>
+      </li>
+
+      <li class="step">
+        <h3>Build the generation stages</h3>
+        <p>
+          One <a href="https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest" target="_blank" rel="noopener">HTTP Request node</a>
+          per stage, each POSTing your prompt to the LLM's chat-completions endpoint and
+          parsing the JSON back: topic → script → fact-check → captions. For visuals, wrap
+          one HTTP Request node in a <strong>Split In Batches</strong> loop, one call per scene.
+          Voice is a single HTTP Request to ElevenLabs' text-to-speech endpoint with binary
+          response mode on.
+        </p>
+      </li>
+
+      <li class="step">
+        <h3>Render the video</h3>
+        <p>Two ways to do this node, depending on whether you want to self-host FFmpeg or not:</p>
+        <ul>
+          <li><strong>Execute Command</strong> node running ffmpeg directly — the exact filtergraph pattern from the app's render route works here unchanged.</li>
+          <li>Or an HTTP Request to a hosted render API like <a href="https://creatomate.com/docs/api/quick-start/create-a-video-by-render-script" target="_blank" rel="noopener">Creatomate's RenderScript endpoint</a> — send scenes/audio/captions as JSON, poll until the render URL is ready.</li>
+        </ul>
+      </li>
+
+      <li class="step">
+        <h3>Insert the approval gate</h3>
+        <p>The one step worth getting right. Two options:</p>
+        <ul>
+          <li><a href="https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.formtrigger" target="_blank" rel="noopener">Form Trigger</a> — generates a private page (video link, script, fact-check flags, Approve/Reject) that feeds an IF node.</li>
+          <li><a href="https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.wait" target="_blank" rel="noopener">Wait node</a>, set to "On Webhook Call" — pauses the run, you post its resume URL to Slack or email, clicking it continues the workflow.</li>
+        </ul>
+      </li>
+
+      <li class="step">
+        <h3>Publish</h3>
+        <p>
+          YouTube node, <strong>Upload Video</strong> operation, binary input from the render
+          step, title/description/tags from the SEO stage, using the credential from step 4.
+        </p>
+      </li>
+
+      <li class="step">
+        <h3>Pull analytics, then test and activate</h3>
+        <p>
+          A second, independent Schedule Trigger (daily) plus an HTTP Request to the YouTube
+          Analytics API, appended to a Sheet or database. Before switching the workflow live,
+          run each node individually with n8n's manual execute — cheaper than discovering a
+          bad prompt after it's burned voice/image credits ten scenes in. Then flip the
+          workflow to <strong>Active</strong>.
+        </p>
+      </li>
+    </ol>
+
+    <div class="table-rail">
+      <table class="resources">
+        <thead>
+          <tr><th>Resource</th><th>What it's for</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><a href="https://docs.n8n.io/deploy/host-n8n/install-options/install-with-npm" target="_blank" rel="noopener">n8n npm install</a></td><td class="what">Step 1</td></tr>
+          <tr><td><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI API keys</a></td><td class="what">Step 2</td></tr>
+          <tr><td><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio (Gemini) keys</a></td><td class="what">Step 2</td></tr>
+          <tr><td><a href="https://elevenlabs.io/docs/eleven-api/quickstart" target="_blank" rel="noopener">ElevenLabs quickstart</a></td><td class="what">Step 3</td></tr>
+          <tr><td><a href="https://gen.pollinations.ai/docs" target="_blank" rel="noopener">Pollinations API docs</a></td><td class="what">Step 3</td></tr>
+          <tr><td><a href="https://developers.google.com/youtube/registering_an_application" target="_blank" rel="noopener">Enable YouTube Data API v3</a></td><td class="what">Step 4</td></tr>
+          <tr><td><a href="https://developers.google.com/workspace/guides/configure-oauth-consent" target="_blank" rel="noopener">Configure OAuth consent screen</a></td><td class="what">Step 4</td></tr>
+          <tr><td><a href="https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.youtube" target="_blank" rel="noopener">n8n YouTube node</a></td><td class="what">Step 4, 8</td></tr>
+          <tr><td><a href="https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest" target="_blank" rel="noopener">n8n HTTP Request node</a></td><td class="what">Step 5</td></tr>
+          <tr><td><a href="https://creatomate.com/docs/api/quick-start/create-a-video-by-render-script" target="_blank" rel="noopener">Creatomate RenderScript API</a></td><td class="what">Step 6</td></tr>
+          <tr><td><a href="https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.formtrigger" target="_blank" rel="noopener">n8n Form Trigger node</a></td><td class="what">Step 7</td></tr>
+          <tr><td><a href="https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.wait" target="_blank" rel="noopener">n8n Wait node</a></td><td class="what">Step 7</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">What you'd be trading</h2>
+    <div class="decision-grid">
+      <div class="decision-card">
+        <h3>Keep, moving to n8n</h3>
+        <ul>
+          <li>Mandatory human review before publish</li>
+          <li>Fact-checking as its own visible step</li>
+          <li>Same AI providers, same fallback logic (n8n's error-branch + retry settings do this per node)</li>
+          <li>Full ownership of the workflow — no vendor lock-in to a faceless-video SaaS</li>
+        </ul>
+      </div>
+      <div class="decision-card">
+        <h3>Give up, moving to n8n</h3>
+        <ul>
+          <li>The purpose-built review UI — video preview, per-asset regenerate, inline edit</li>
+          <li>A real multi-channel dashboard and cross-channel analytics view</li>
+          <li>Auth, roles, and an admin console for provider/key/queue management</li>
+          <li>One codebase you can extend arbitrarily, vs. n8n's node vocabulary</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Written against the ShortForge AI SRS (v3.0) pipeline stages, Section 11 job model, and
+    the FR-REV-3 / NFR-CMP-1 approval requirement. n8n workflow patterns referenced are
+    publicly documented templates in n8n's workflow library.
+  </footer>
+
+</div>
+</body>
+</html>
